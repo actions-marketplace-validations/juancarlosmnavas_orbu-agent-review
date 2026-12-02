@@ -40,7 +40,7 @@ jobs:
           locale: es
           store: 'true'
           jobs: 'true'
-          fail-on: none
+          fail-on: ${{ github.event_name == 'pull_request' && 'regression' || 'none' }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always() && steps.orbu.outputs.report-path != ''
         with:
