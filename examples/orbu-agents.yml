@@ -34,7 +34,7 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
           path: base
-            - name: Review agents
+      - name: Review agents
         id: orbu
         uses: juancarlosmnavas/orbu-agent-review@29c4b374095bfad0cc9424d08c31ab2545cb0925 # pinned published Action
         with:
