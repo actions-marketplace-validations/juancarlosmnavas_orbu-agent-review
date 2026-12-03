@@ -41,7 +41,7 @@ try {
         const number = payload.pull_request?.number, token = input('github-token');
         if (isPullRequest && number && token && input('comment', 'true') === 'true') {
             const runUrl = process.env.GITHUB_SERVER_URL && process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${options.repository}/actions/runs/${process.env.GITHUB_RUN_ID}` : null;
-            const body = prComment(scan.result, scan.changes, { locale: options.locale, failed: scan.failed, policy: options.failOn, reportUrl: runUrl });
+            const body = prComment(scan.result, scan.changes, { locale: options.locale, failed: scan.failed, policy: options.failOn, reportUrl: runUrl, unclassified: scan.unclassified, unclassifiedBefore: scan.unclassifiedBefore });
             await upsertPrComment({ token, repository: options.repository, number, body, apiUrl: process.env.GITHUB_API_URL || 'https://api.github.com' })
                 .catch(error => process.stdout.write(`::warning::Orbu could not comment on the pull request (${escapeCommand(error.message)}). Give the workflow pull-requests: write.\n`));
         }
