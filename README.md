@@ -22,7 +22,7 @@ Reads JavaScript, TypeScript and Python in depth, and Go, Java, Kotlin, Swift, D
   with:
     persist-credentials: false
     path: head
-- uses: juancarlosmnavas/orbu-agent-review@91cb5a17603d46cda0d69c24b410d30c9dd49b52
+- uses: juancarlosmnavas/orbu-agent-review@5a7c9cae45370542b713335ed9cf65dd67edb210
   with:
     api-key: ${{ secrets.ORBU_API_KEY }}
     path: head
