@@ -30,7 +30,7 @@ jobs:
           path: base
       - name: Run published Action
         id: orbu
-        uses: juancarlosmnavas/orbu-agent-review@29c4b374095bfad0cc9424d08c31ab2545cb0925
+        uses: juancarlosmnavas/orbu-agent-review@91cb5a17603d46cda0d69c24b410d30c9dd49b52
         with:
           api-key: ${{ secrets.ORBU_ACTION_TEST_KEY }}
           project: orbu-action-e2e
