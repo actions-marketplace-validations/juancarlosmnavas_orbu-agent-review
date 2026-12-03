@@ -36,7 +36,7 @@ jobs:
           path: base
       - name: Review agents
         id: orbu
-        uses: juancarlosmnavas/orbu-agent-review@29c4b374095bfad0cc9424d08c31ab2545cb0925 # pinned published Action
+        uses: juancarlosmnavas/orbu-agent-review@91cb5a17603d46cda0d69c24b410d30c9dd49b52 # pinned published Action
         with:
           api-key: ${{ secrets.ORBU_API_KEY }}
           api-url: ${{ vars.ORBU_API_URL || 'https://orbu--orbu-agents-2026.europe-west4.hosted.app' }}
