@@ -1,15 +1,15 @@
-name: Orbu agent review
+name: Metteorr agent review
 description: Find the AI agents in your code, score their risk and review every pull request, without uploading source code.
-author: Orbu
+author: Metteorr
 branding:
   icon: shield
   color: blue
 inputs:
   api-key:
-    description: Orbu API key. Keep it in GitHub Actions secrets.
+    description: Metteorr API key. Keep it in GitHub Actions secrets.
     required: true
   api-url:
-    description: Orbu service origin.
+    description: Metteorr service origin.
     default: https://orbu--orbu-agents-2026.europe-west4.hosted.app
   path:
     description: Repository directory to scan. No project code is executed.
@@ -27,7 +27,7 @@ inputs:
     description: business, provider or personal.
     default: business
   analyzer:
-    description: auto, static or llm. llm requires a configured Orbu server model.
+    description: auto, static or llm. llm requires a configured Metteorr server model.
     default: static
   store:
     description: Save the canonical inventory. Always disabled for pull requests.
@@ -39,7 +39,7 @@ inputs:
     description: none, high-risk or regression. Errors always fail.
     default: none
   jobs:
-    description: Take discovery and re-evaluation jobs requested from Orbu. Needs a credential bound to this project. Only on the default branch.
+    description: Take discovery and re-evaluation jobs requested from Metteorr. Needs a credential bound to this project. Only on the default branch.
     default: 'true'
   comment:
     description: On pull requests, leave one comment with what the change does to the agents, kept up to date. Needs pull-requests write permission.

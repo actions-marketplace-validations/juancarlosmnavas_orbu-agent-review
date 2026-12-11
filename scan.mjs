@@ -48,7 +48,7 @@ export const COMMENT_MARKER = '<!-- orbu-agent-review -->';
  * The pull request comment: what this change does to the agents, in plain words. Scores out of 10, permission and
  * control names instead of ids, and nothing when nothing changes but a short "no changes" line.
  */
-export function prComment(result, changes, { locale = 'en', failed = false, policy = 'none', reportUrl = null } = {}) {
+export function prComment(result, changes, { locale = 'en', failed = false, policy = 'none', reportUrl = null, unclassified = 0, unclassifiedBefore = 0 } = {}) {
     const es = locale === 'es', L = (a, b) => es ? a : b;
     const ten = n => (n / 10).toLocaleString(es ? 'es-ES' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const perm = id => md(labels.permissions[id]?.[locale] ?? id), ctrl = id => md(labels.controls[id]?.[locale] ?? id);
@@ -72,17 +72,21 @@ export function prComment(result, changes, { locale = 'en', failed = false, poli
     for (const r of changes?.removed ?? []) rows.push(`| ${md(r.name)} | ${L('Ya no aparece', 'No longer found')} | – | – |`);
     const head = !changes ? L('Evaluación de los agentes de esta rama.', 'Evaluation of this branch’s agents.')
         : rows.length ? L(`Este cambio afecta a ${rows.length} ${rows.length === 1 ? 'agente' : 'agentes'}.`, `This change affects ${rows.length} ${rows.length === 1 ? 'agent' : 'agents'}.`)
+        // An external call we cannot classify may still move money or data: never say "nothing changes" over it.
+        : unclassified > unclassifiedBefore ? L(`No vemos cambios en lo que pueden hacer tus agentes, pero este cambio añade ${unclassified - unclassifiedBefore === 1 ? 'una llamada' : `${unclassified - unclassifiedBefore} llamadas`} a servicios externos que Metteorr no sabe clasificar. Revisa qué hace${unclassified - unclassifiedBefore === 1 ? '' : 'n'} antes de fusionar.`, `We see no change in what your agents can do, but this change adds ${unclassified - unclassifiedBefore === 1 ? 'a call' : `${unclassified - unclassifiedBefore} calls`} to external services Metteorr cannot classify. Check what ${unclassified - unclassifiedBefore === 1 ? 'it does' : 'they do'} before merging.`)
+        : unclassified ? L('No vemos cambios en los permisos reconocidos. Hay llamadas externas sin clasificar que debes revisar antes de fusionar.', 'We see no changes in recognized permissions. Review the unclassified external calls before merging.')
         : L('Este cambio no modifica lo que pueden hacer tus agentes.', 'This change does not alter what your agents can do.');
     const verdict = policy === 'none' ? '' : failed ? L('**Requiere revisión** según la política del repositorio.', '**Needs review** under the repository policy.') : L('Cumple la política del repositorio.', 'Meets the repository policy.');
     return [
-        COMMENT_MARKER, `### Orbu`, '', head + (verdict ? ` ${verdict}` : ''), '',
+        COMMENT_MARKER, `### Metteorr`, '', head + (verdict ? ` ${verdict}` : ''), '',
         ...(rows.length ? [`| ${L('Agente', 'Agent')} | ${L('Nota antes → después', 'Score before → after')} | ${L('Nota', 'Score')} | ${L('Qué cambia', 'What changes')} |`, '|---|---|---|---|', ...rows, ''] : []),
         `${L('Agentes en esta rama', 'Agents in this branch')}: ${result.agents.length}. ${L('Nota de 0 a 10: más alta, más riesgo.', 'Scores from 0 to 10: higher means more risk.')}${reportUrl ? ` [${L('Informe completo', 'Full report')}](${reportUrl})` : ''}`,
-        '', `<sub>${L('Analizado en el runner, sin enviar código a Orbu.', 'Analysed on the runner; no source code is sent to Orbu.')}</sub>`,
+        ...(unclassified ? ['', L(`Hay ${unclassified === 1 ? 'una llamada' : `${unclassified} llamadas`} a servicios externos que Metteorr no sabe clasificar. Si mueve${unclassified === 1 ? '' : 'n'} dinero o datos, revísala${unclassified === 1 ? '' : 's'}.`, `There ${unclassified === 1 ? 'is one call' : `are ${unclassified} calls`} to external services Metteorr cannot classify. If ${unclassified === 1 ? 'it moves' : 'they move'} money or data, check ${unclassified === 1 ? 'it' : 'them'}.`)] : []),
+        '', `<sub>${L('Analizado en el runner, sin enviar código a Metteorr.', 'Analysed on the runner; no source code is sent to Metteorr.')}</sub>`,
     ].join('\n');
 }
 
-/** Creates the review comment on the pull request, or updates the one Orbu left before. */
+/** Creates the review comment on the pull request, or updates the one Metteorr left before. */
 export async function upsertPrComment({ token, repository, number, body, apiUrl = 'https://api.github.com' }, fetchImpl = fetch) {
     const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28' };
     const base = `${apiUrl}/repos/${repository}/issues/${number}/comments`;
@@ -102,7 +106,7 @@ export async function upsertPrComment({ token, repository, number, body, apiUrl 
 /** Shared by the GitHub Action and CLI. No shell commands, dependency installs or project imports. */
 export async function runScan(options, fetchImpl = fetch) {
     const origin = apiOrigin(options.apiUrl);
-    if (!options.apiKey) throw new Error('Set the Orbu API key secret before running the scan');
+    if (!options.apiKey) throw new Error('Set the Metteorr API key secret before running the scan');
     const project = slug(options.project);
     if (!project) throw new Error('Set a stable project name');
     const locale = choices(options.locale ?? 'en', ['en', 'es'], 'locale');
@@ -114,7 +118,9 @@ export async function runScan(options, fetchImpl = fetch) {
     if (failOn === 'regression' && !options.baselinePath) throw new Error('The regression policy requires baseline-path');
     async function submit(path, store) {
         const metadata = evaluateProject(resolve(path), { includeTests: !!options.includeTests });
-        // source tells Orbu which branch and commit were analysed; non-default branches never change the stored inventory.
+        // Kept on the runner: the evaluator marks it non-enumerable so it never travels in the request body.
+        const unclassified = metadata.unclassifiedExternalCalls?.length ?? 0;
+        // source tells Metteorr which branch and commit were analysed; non-default branches never change the stored inventory.
         const source = { branch: options.source?.branch ?? null, defaultBranch: options.source?.defaultBranch ?? !options.isPullRequest, commit: options.source?.commit ?? null, trigger: options.source?.trigger ?? 'manual', jobId: options.jobId ?? null };
         const body = JSON.stringify({ project: { name: project }, locale, usageContext, analyzer, includeTests: !!options.includeTests, store, mode: options.mode ?? 'full', source: store ? source : { ...source, defaultBranch: false }, prescan: metadata });
         if (Buffer.byteLength(body) > 1_048_576) throw new Error('Scan metadata exceeds 1 MiB. Split the project into independently named scans');
@@ -122,18 +128,19 @@ export async function runScan(options, fetchImpl = fetch) {
             method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60_000),
             headers: { Authorization: `Bearer ${options.apiKey}`, 'Content-Type': 'application/json' }, body,
         });
-        if (!response.ok) throw new Error(`Orbu API returned HTTP ${response.status}. Check the key, rate limit and analyzer configuration`);
+        if (!response.ok) throw new Error(`Metteorr API returned HTTP ${response.status}. Check the key, rate limit and analyzer configuration`);
         const result = await response.json();
-        if (!Array.isArray(result.agents) || typeof result.report?.content !== 'string' || typeof result.report?.htmlContent !== 'string') throw new Error('Orbu returned an invalid scan response');
-        return result;
+        if (!Array.isArray(result.agents) || typeof result.report?.content !== 'string' || typeof result.report?.htmlContent !== 'string') throw new Error('Metteorr returned an invalid scan response');
+        return { result, unclassified };
     }
     // PR and baseline scans never update the main inventory, including when store=true was supplied.
-    const baseline = options.baselinePath ? await submit(options.baselinePath, false) : null;
-    const result = await submit(options.path ?? '.', options.store === true && !options.isPullRequest);
+    const before = options.baselinePath ? await submit(options.baselinePath, false) : null, baseline = before?.result ?? null;
+    const head = await submit(options.path ?? '.', options.store === true && !options.isPullRequest), result = head.result;
+    const unclassified = { unclassified: head.unclassified, unclassifiedBefore: before?.unclassified ?? head.unclassified };
     const changes = baseline ? compareScans(baseline, result) : null;
     const failed = policyFails(result, changes, failOn, threshold);
     // The run summary and the PR comment say the same thing.
-    const summary = prComment(result, changes, { locale, failed, policy: failOn }).replace(`${COMMENT_MARKER}\n`, '');
+    const summary = prComment(result, changes, { locale, failed, policy: failOn, ...unclassified }).replace(`${COMMENT_MARKER}\n`, '');
     // A new private directory prevents reports from following repository-controlled symlinks.
     const output = await mkdtemp(join(options.tempDir ?? tmpdir(), 'orbu-scan-'));
     await Promise.all([
@@ -143,11 +150,11 @@ export async function runScan(options, fetchImpl = fetch) {
         writeFile(join(output, 'changes.json'), JSON.stringify(changes, null, 2), { mode: 0o600 }),
         writeFile(join(output, 'summary.md'), summary, { mode: 0o600 }),
     ]);
-    return { result, changes, failed, output, summary };
+    return { result, changes, failed, output, summary, ...unclassified };
 }
 
 /**
- * Continuous evaluation. The Action connects its repository to the Orbu project and takes the oldest job
+ * Continuous evaluation. The Action connects its repository to the Metteorr project and takes the oldest job
  * requested from the web, API or MCP. Requires a credential bound to this project; other keys skip jobs.
  */
 export async function claimJob(options, take = true, fetchImpl = fetch) {
@@ -157,7 +164,7 @@ export async function claimJob(options, take = true, fetchImpl = fetch) {
         body: JSON.stringify({ project: slug(options.project), repository: options.repository, workflow: options.workflow ?? null, defaultBranch: options.defaultBranch ?? null, take }),
     });
     if (response.status === 404 || response.status === 403) return { available: false, job: null, status: response.status };
-    if (!response.ok) throw new Error(`Orbu API returned HTTP ${response.status} while checking for evaluation jobs`);
+    if (!response.ok) throw new Error(`Metteorr API returned HTTP ${response.status} while checking for evaluation jobs`);
     const body = await response.json();
     return { available: true, job: body.job ?? null, status: response.status };
 }
@@ -166,5 +173,5 @@ export async function reportJob(options, jobId, outcome, fetchImpl = fetch) {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000),
         headers: { Authorization: `Bearer ${options.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(outcome),
     });
-    if (!response.ok) throw new Error(`Orbu API returned HTTP ${response.status} while reporting job ${jobId}`);
+    if (!response.ok) throw new Error(`Metteorr API returned HTTP ${response.status} while reporting job ${jobId}`);
 }

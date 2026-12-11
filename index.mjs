@@ -29,7 +29,7 @@ try {
     job = claimed.job;
     if (job) Object.assign(options, { store: true, jobId: job.id, mode: job.mode, source: { ...options.source, trigger: 'job' } });
     if (event === 'schedule' && !job) {
-        process.stdout.write('Orbu: no evaluation requested. Nothing to scan.\n');
+        process.stdout.write('Metteorr: no evaluation requested. Nothing to scan.\n');
     } else {
         const scan = await runScan(options);
         // The first stored scan creates the project; connect this repository right after it.
@@ -37,20 +37,20 @@ try {
         if (job) await reportJob(options, job.id, { status: 'succeeded', result: { agents: scan.result.agents.length, stored: !!scan.result.stored, skipped: scan.result.skipped?.length ?? 0, inventoryReconciled: !!scan.result.inventoryReconciled, commit: options.source.commit, branch: options.source.branch, engineVersion: scan.result.analysis?.revision ?? null } });
         if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `report-path=${scan.output}\nagents=${scan.result.agents.length}\npolicy-failed=${scan.failed}\n`);
         if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, scan.summary);
-        // On pull requests, one comment that Orbu keeps up to date. A missing permission never fails the review.
+        // On pull requests, one comment that Metteorr keeps up to date. A missing permission never fails the review.
         const number = payload.pull_request?.number, token = input('github-token');
         if (isPullRequest && number && token && input('comment', 'true') === 'true') {
             const runUrl = process.env.GITHUB_SERVER_URL && process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${options.repository}/actions/runs/${process.env.GITHUB_RUN_ID}` : null;
-            const body = prComment(scan.result, scan.changes, { locale: options.locale, failed: scan.failed, policy: options.failOn, reportUrl: runUrl });
+            const body = prComment(scan.result, scan.changes, { locale: options.locale, failed: scan.failed, policy: options.failOn, reportUrl: runUrl, unclassified: scan.unclassified, unclassifiedBefore: scan.unclassifiedBefore });
             await upsertPrComment({ token, repository: options.repository, number, body, apiUrl: process.env.GITHUB_API_URL || 'https://api.github.com' })
-                .catch(error => process.stdout.write(`::warning::Orbu could not comment on the pull request (${escapeCommand(error.message)}). Give the workflow pull-requests: write.\n`));
+                .catch(error => process.stdout.write(`::warning::Metteorr could not comment on the pull request (${escapeCommand(error.message)}). Give the workflow pull-requests: write.\n`));
         }
-        process.stdout.write(`Orbu: ${scan.result.agents.length} configurations. Reports saved in ${scan.output}\n`);
-        if (scan.failed) { process.stdout.write('::error::The Orbu review policy requires attention. Open the scan report.\n'); process.exitCode = 1; }
+        process.stdout.write(`Metteorr: ${scan.result.agents.length} configurations. Reports saved in ${scan.output}\n`);
+        if (scan.failed) { process.stdout.write('::error::The Metteorr review policy requires attention. Open the scan report.\n'); process.exitCode = 1; }
     }
 } catch (error) {
     // Never log upstream payloads, source code or credentials.
-    const message = error instanceof Error ? error.message : 'Orbu scan failed';
+    const message = error instanceof Error ? error.message : 'Metteorr scan failed';
     if (job && options) await reportJob(options, job.id, { status: 'failed', error: message.slice(0, 300) }).catch(() => null);
     process.stdout.write(`::error::${escapeCommand(message)}\n`);
     process.exitCode = 1;

@@ -5,10 +5,34 @@ import re
 import json
 import sys
 
-SAFE_LITERALS = {"approved", "denied", "EUR", "USD", "eur", "usd"}
+SAFE_LITERALS = {"approved", "denied", "EUR", "USD", "eur", "usd", "GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE", "get", "head", "options", "post", "put", "patch", "delete"}
 PERSONAL_LITERAL = re.compile(r"^(?:users?|clients?|customers?|patients?|contacts?|leads?|employees?|profiles?|persons?|people|members?|candidates?|students?|tenants?)$", re.I)
 WEB_LITERAL = re.compile(r"^(?:web_search(?:_preview)?|google_search|web_browser|browse_web)$")
 LLM_ENDPOINT = re.compile(r"^https://(?:api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.mistral\.ai|api\.cohere\.(?:ai|com)|api\.groq\.com|openrouter\.ai/api|api\.deepseek\.com|api\.x\.ai|api\.together\.xyz|api\.perplexity\.ai|[\w-]+\.openai\.azure\.com|bedrock-runtime\.[\w-]+\.amazonaws\.com)(?:[/:?]|$)|^https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal|[\w-]+\.(?:local|internal|svc|lan))(?::\d+)?/(?:v1|api/(?:generate|chat))(?:[/?]|$)|^https?://\S+/v1/(?:chat/completions|completions|responses)$")
+# Operations reached by plain HTTP (requests, httpx, urllib). Same list as tools/evaluation/javascript.mjs: keep them in sync.
+API_OPERATIONS = [
+    ("complete_payments", re.compile(r"/v1/payment_intents/[^/?#]+/(?:confirm|capture)\b|/v2/checkout/orders/[^/?#]+/capture\b|/v2/payments/authorizations/[^/?#]+/capture\b")),
+    ("refunds", re.compile(r"/v1/refunds\b|/v2/payments/captures/[^/?#]+/refund\b|/v1/charges/[^/?#]+/refunds?\b|/refunds?(?=$|[/?#])")),
+    ("bank_transfers", re.compile(r"/v1/(?:transfers|payouts)\b|/v1/payments/payouts\b")),
+    ("initiate_payments", re.compile(r"/v1/(?:payment_intents|charges|checkout/sessions|payment_links|invoices/[^/?#]+/pay)\b|/v2/checkout/orders\b")),
+    ("send_messages", re.compile(r"api\.sendgrid\.com/v3/mail/send|api\.resend\.com/emails|api\.postmarkapp\.com/email|api\.mailgun\.net/v3/[^/?#]+/messages|api\.twilio\.com/.*/Messages|slack\.com/api/chat\.postMessage|hooks\.slack\.com/services/|gmail\.googleapis\.com/gmail/v1/users/[^/?#]+/messages/send|graph\.microsoft\.com/v1\.0/(?:me|users/[^/?#]+)/sendMail|api\.telegram\.org/bot[^/?#]*/send|discord(?:app)?\.com/api/webhooks/")),
+]
+EXTERNAL_URL = re.compile(r"^https://[\w.-]+\.[a-z]{2,}(?:[:/?#]|$)", re.I)
+
+
+def url_enum(text):
+    """The category of a URL literal: llm_endpoint, api:<permission>, api_path:<permission>, external_api or None."""
+    if LLM_ENDPOINT.match(text):
+        return "llm_endpoint"
+    if re.match(r"^(?:https?://|/|x/)", text):
+        for permission, pattern in API_OPERATIONS:
+            if pattern.search(text):
+                return ("api:" if re.match(r"^https?://", text) else "api_path:") + permission
+    if EXTERNAL_URL.match(text) and not re.match(r"^https://(?:localhost|127\.0\.0\.1)", text):
+        return "external_api"
+    return None
+
+
 OPS = {ast.Gt: ">", ast.GtE: ">=", ast.Lt: "<", ast.LtE: "<=", ast.Eq: "==", ast.NotEq: "!=", ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/", ast.And: "&&", ast.Or: "||"}
 
 
@@ -57,13 +81,19 @@ def parse_file(file, source):
                 return {"t": "number", "value": node.value} if abs(node.value) <= 1e12 else unknown()
             if isinstance(node.value, str) and node.value in SAFE_LITERALS:
                 return {"t": "enum", "value": node.value}
-            if isinstance(node.value, str) and LLM_ENDPOINT.match(node.value):
-                return {"t": "enum", "value": "llm_endpoint"}
+            if isinstance(node.value, str) and url_enum(node.value):
+                return {"t": "enum", "value": url_enum(node.value)}
             if isinstance(node.value, str) and PERSONAL_LITERAL.match(node.value):
                 return {"t": "enum", "value": "personal_collection"}
             if isinstance(node.value, str) and WEB_LITERAL.match(node.value):
                 return {"t": "enum", "value": "web_search"}
             return {"t": "unknown", "key": "literal:" + file + ":" + str(node.lineno) + ":" + str(node.col_offset)}
+        if isinstance(node, ast.JoinedStr):
+            # f"{base}/v1/refunds": classify the fixed text, never export it.
+            text = "".join(part.value if isinstance(part, ast.Constant) and isinstance(part.value, str) else "x" for part in node.values)
+            category = url_enum(text)
+            values = [expression(part.value) for part in node.values if isinstance(part, ast.FormattedValue)]
+            return {"t": "composite", "values": values + ([{"t": "enum", "value": category}] if category else [])}
         if isinstance(node, ast.Attribute):
             return {"t": "property", "base": expression(node.value), "key": node.attr}
         if isinstance(node, ast.Subscript):

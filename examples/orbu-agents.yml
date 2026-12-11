@@ -1,16 +1,16 @@
-name: Orbu agent review
+name: Metteorr agent review
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
-  # Picks up "Discover agents" and "Re-evaluate" requests from Orbu. Runs without a pending job exit in seconds.
+  # Picks up "Discover agents" and "Re-evaluate" requests from Metteorr. Runs without a pending job exit in seconds.
   schedule:
     - cron: '*/30 * * * *'
 
 permissions:
   contents: read
-  # Lets Orbu leave and update its review comment on pull requests.
+  # Lets Metteorr leave and update its review comment on pull requests.
   pull-requests: write
 
 concurrency:
@@ -34,9 +34,9 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
           path: base
-            - name: Review agents
+      - name: Review agents
         id: orbu
-        uses: juancarlosmnavas/orbu-agent-review@29c4b374095bfad0cc9424d08c31ab2545cb0925 # pinned published Action
+        uses: juancarlosmnavas/orbu-agent-review@5a7c9cae45370542b713335ed9cf65dd67edb210 # pinned published Action
         with:
           api-key: ${{ secrets.ORBU_API_KEY }}
           api-url: ${{ vars.ORBU_API_URL || 'https://orbu--orbu-agents-2026.europe-west4.hosted.app' }}
